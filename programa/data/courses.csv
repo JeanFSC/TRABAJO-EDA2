@@ -1,0 +1,21 @@
+course_id,course_name
+MAT101,Cálculo I
+MAT102,Cálculo II
+PRO101,Programación I
+PRO102,Programación II
+FIS101,Física I
+FIS102,Física II
+EST201,Estadística
+EDA201,Estructuras de Datos
+BDD201,Bases de Datos
+IS201,Ingeniería de Software
+SO201,Sistemas Operativos
+ARQ201,Arquitectura de Computadoras
+RED301,Redes de Computadoras
+IA301,Inteligencia Artificial
+ING101,Inglés I
+COM101,Comunicación
+ECO101,Economía General
+INV201,Metodología de la Investigación
+GES201,Gestión de Proyectos
+SEG301,Seguridad Informática
