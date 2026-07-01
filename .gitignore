@@ -2,4 +2,3 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .coverage
-Dashboard_coloreo_de_grafos.html
