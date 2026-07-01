@@ -31,7 +31,7 @@ Para generar una explicación visual autocontenida:
 python -m programa.main --courses programa/data/courses.csv --conflicts programa/data/conflicts.csv --dashboard Dashboard_coloreo_de_grafos.html
 ```
 
-Abra `Dashboard_coloreo_de_grafos.html` con doble clic. No requiere internet ni instalar paquetes. Permite comparar las barras 10-2-2 y cambiar entre las asignaciones de cada algoritmo.
+Abra `Dashboard_coloreo_de_grafos.html` con doble clic. El generador copia `3d-force-graph.min.js` junto al HTML, por lo que no requiere internet. El grafo WebGL se puede rotar, acercar, pausar y reorganizar; también permite cambiar de algoritmo y seleccionar un curso para aislar sus conflictos.
 
 ## Pruebas
 

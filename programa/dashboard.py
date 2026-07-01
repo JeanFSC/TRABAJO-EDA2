@@ -1,6 +1,7 @@
 """Genera un reporte HTML académico con los resultados de coloración."""
 
 import json
+import shutil
 from pathlib import Path
 
 
@@ -35,7 +36,13 @@ def _dashboard_data(graph, results):
         )
     return {
         "vertices": len(graph.vertices()),
-        "edges": graph.edge_count,
+        "edge_count": graph.edge_count,
+        "edges": [
+            {"source": vertex, "target": neighbor}
+            for vertex in graph.vertices()
+            for neighbor in graph.neighbors(vertex)
+            if vertex < neighbor
+        ],
         "labels": {vertex: graph.label(vertex) for vertex in graph.vertices()},
         "algorithms": algorithms,
     }
@@ -97,6 +104,26 @@ def build_dashboard_html(graph, results):
     .checks {{ display:flex; gap:14px; align-items:center; font-size:13px; white-space:nowrap; }}
     .checks .ok {{ color:var(--good); font-weight:600; }}
     .schedule {{ display:grid; gap:12px; align-items:start; margin-top:14px; }}
+    .graph-toolbar {{ display:flex; justify-content:space-between; gap:12px; align-items:center; margin:14px 0 10px; }}
+    .graph-toolbar p {{ margin:0; color:var(--muted); font-size:13px; }}
+    .graph-actions {{ display:flex; gap:7px; }}
+    .graph-actions button {{ border:1px solid #9ba5b1; background:white; padding:7px 10px; cursor:pointer; font:inherit; font-size:13px; }}
+    .graph-actions button:hover {{ background:var(--light); }}
+    .graph-workspace {{ display:grid; grid-template-columns:minmax(0,1fr) 255px; min-height:620px; border:1px solid var(--line); background:#fafbfc; }}
+    #graph {{ position:relative; width:100%; height:620px; overflow:hidden; background:radial-gradient(circle at center,#fff 0,#f1f4f8 100%); cursor:grab; }}
+    #graph:active {{ cursor:grabbing; }}
+    #graph canvas {{ display:block; }}
+    .graph-sidebar {{ border-left:1px solid var(--line); background:white; padding:18px; }}
+    .graph-sidebar h3 {{ color:var(--navy); margin-bottom:5px; }}
+    .graph-sidebar .hint {{ color:var(--muted); font-size:13px; }}
+    .graph-detail {{ margin:18px 0; padding:12px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); min-height:118px; }}
+    .graph-detail strong {{ display:block; color:var(--navy); font-size:17px; }}
+    .graph-detail span {{ display:block; color:var(--muted); font-size:13px; margin-top:4px; }}
+    .graph-detail .connection-note {{ color:#d92d20; font-weight:700; margin-top:10px; }}
+    .graph-legend {{ display:grid; grid-template-columns:1fr 1fr; gap:7px 10px; }}
+    .legend-item {{ display:flex; align-items:center; gap:7px; font-size:12px; }}
+    .legend-color {{ width:14px; height:14px; border-radius:50%; border:1px solid rgba(0,0,0,.28); flex:0 0 auto; }}
+    .schedule-title {{ margin:22px 0 6px; color:var(--navy); }}
     .slot {{ border:1px solid var(--line); background:white; min-width:0; }}
     .slot-head {{ background:#e4eaf1; padding:8px 10px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; }}
     .slot-head span {{ color:var(--muted); font-size:12px; }}
@@ -112,6 +139,7 @@ def build_dashboard_html(graph, results):
     footer {{ width:min(1120px,calc(100% - 32px)); margin:-28px auto 30px; color:var(--muted); font-size:12px; }}
     @media(max-width:820px) {{ .results-grid,.explanation {{ grid-template-columns:1fr; }} .summary {{ grid-template-columns:1fr 1fr; }} .summary div:nth-child(3) {{ border-left:0; border-top:1px solid var(--line); }} .summary div:nth-child(4) {{ border-top:1px solid var(--line); }} .algorithm-info {{ grid-template-columns:1fr; }} }}
     @media(max-width:540px) {{ main {{ padding:20px 16px 28px; }} .summary {{ grid-template-columns:1fr; }} .summary div + div {{ border-left:0; border-top:1px solid var(--line); }} .schedule {{ grid-template-columns:1fr!important; }} .checks {{ flex-wrap:wrap; white-space:normal; }} }}
+    @media(max-width:820px) {{ .schedule {{ grid-template-columns:1fr!important; }} .graph-workspace {{ grid-template-columns:1fr; }} .graph-sidebar {{ border-left:0; border-top:1px solid var(--line); }} #graph {{ height:540px; }} }}
   </style>
 </head>
 <body>
@@ -129,7 +157,7 @@ def build_dashboard_html(graph, results):
       <div class="notice"><b>Nota:</b> el conjunto de datos es sintético. Se diseñó para observar cómo el orden de procesamiento afecta al algoritmo voraz; no corresponde a la matrícula real de una universidad.</div>
       <div class="summary">
         <div><strong>{data['vertices']}</strong><span>cursos</span></div>
-        <div><strong>{data['edges']}</strong><span>conflictos</span></div>
+        <div><strong>{data['edge_count']}</strong><span>conflictos</span></div>
         <div><strong>3</strong><span>algoritmos comparados</span></div>
         <div><strong>0</strong><span>violaciones</span></div>
       </div>
@@ -159,6 +187,25 @@ def build_dashboard_html(graph, results):
         <div><h3 id="algorithm-name"></h3><p id="algorithm-description"></p></div>
         <div class="checks"><span id="operation-count"></span><span class="ok">Cero violaciones</span><span>Coloración válida</span></div>
       </div>
+      <div class="graph-toolbar">
+        <p><b>Grafo 3D:</b> arrastre para rotar &middot; rueda para acercar &middot; pulse una esfera para explorar</p>
+        <div class="graph-actions">
+          <button id="fit-graph" type="button">Centrar c&aacute;mara</button>
+          <button id="relayout-graph" type="button">Reorganizar</button>
+          <button id="pause-graph" type="button">Pausar movimiento</button>
+        </div>
+      </div>
+      <div class="graph-workspace">
+        <div id="graph" role="img" aria-label="Grafo interactivo de cursos y conflictos"></div>
+        <aside class="graph-sidebar">
+          <h3>Curso seleccionado</h3>
+          <p class="hint">Pulse una esfera para ver por qu&eacute; no puede compartir horario con otros cursos.</p>
+          <div class="graph-detail" id="graph-detail"><span>Ning&uacute;n curso seleccionado.</span></div>
+          <h3>Leyenda</h3>
+          <div class="graph-legend" id="graph-legend"></div>
+        </aside>
+      </div>
+      <h3 class="schedule-title">Detalle de la asignaci&oacute;n por horario</h3>
       <div class="schedule" id="schedule"></div>
     </section>
 
@@ -171,8 +218,131 @@ def build_dashboard_html(graph, results):
   <footer>Proyecto académico de práctica · 20 cursos · 90 conflictos · Datos sintéticos reproducibles · 1000 repeticiones por algoritmo</footer>
 
   <script id="dashboard-data" type="application/json">{safe_json}</script>
+  <script src="3d-force-graph.min.js"></script>
   <script>
     const data = JSON.parse(document.getElementById('dashboard-data').textContent);
+    const palette = ['#2f5597','#e07a3f','#2e7d4f','#8b5fbf','#c94f6d','#2c7f8e','#b07d2b','#6b7280','#9a4e2f','#477a5b'];
+    const baseColors = data.algorithms[1].colors;
+    const graphHost = document.getElementById('graph');
+    const adjacency = new Map(Object.keys(data.labels).map(code => [code,new Set()]));
+    data.edges.forEach(edge => {{
+      adjacency.get(edge.source).add(edge.target);
+      adjacency.get(edge.target).add(edge.source);
+    }});
+    const graphData = {{
+      nodes:Object.keys(data.labels).map(code => ({{
+        id:code,name:data.labels[code],color:palette[baseColors[code]-1]
+      }})),
+      links:data.edges.map((edge,index) => ({{
+        id:'edge-' + index,source:edge.source,target:edge.target
+      }}))
+    }};
+    let selectedNodeId = null;
+    let selectedAlgorithmIndex = 1;
+    let graphPaused = false;
+    const endpointId = endpoint => typeof endpoint === 'object' ? endpoint.id : endpoint;
+    const linkIsHighlighted = link => selectedNodeId !== null &&
+      (endpointId(link.source) === selectedNodeId || endpointId(link.target) === selectedNodeId);
+    const nodeIsHighlighted = node => selectedNodeId === null || node.id === selectedNodeId ||
+      adjacency.get(selectedNodeId).has(node.id);
+    const graph3d = ForceGraph3D()(graphHost)
+      .width(graphHost.clientWidth)
+      .height(graphHost.clientHeight)
+      .backgroundColor('#f7f9fb')
+      .showNavInfo(false)
+      .nodeLabel(node => node.id + ' — ' + node.name)
+      .nodeColor(node => nodeIsHighlighted(node) ? node.color : '#cdd3da')
+      .nodeVal(node => node.id === selectedNodeId ? 8 : 5)
+      .nodeOpacity(0.96)
+      .nodeResolution(24)
+      .linkColor(link => linkIsHighlighted(link) ? '#d92d20' : '#aeb7c3')
+      .linkOpacity(0.22)
+      .linkWidth(link => linkIsHighlighted(link) ? 3.2 : 0.35)
+      .linkDirectionalParticles(link => linkIsHighlighted(link) ? 4 : 0)
+      .linkDirectionalParticleColor(() => '#d92d20')
+      .linkDirectionalParticleWidth(2.2)
+      .linkDirectionalParticleSpeed(0.008)
+      .onNodeClick(node => selectGraphNode(node))
+      .onBackgroundClick(() => clearGraphFocus())
+      .graphData(graphData);
+    graph3d.d3Force('charge').strength(-140);
+    graph3d.d3Force('link').distance(78);
+    graph3d.d3VelocityDecay(0.32);
+    graphHost.dataset.nodes = graphData.nodes.length;
+    graphHost.dataset.edges = graphData.links.length;
+    const detail = document.getElementById('graph-detail');
+    const legend = document.getElementById('graph-legend');
+    function clearGraphFocus() {{
+      selectedNodeId = null;
+      graph3d.refresh();
+      detail.replaceChildren();
+      const message = document.createElement('span');
+      message.textContent = 'Ning\u00fan curso seleccionado.';
+      detail.appendChild(message);
+    }}
+    function showCourseDetail(code,item) {{
+      detail.replaceChildren();
+      const title = document.createElement('strong'); title.textContent = code;
+      const name = document.createElement('span'); name.textContent = data.labels[code];
+      const slot = document.createElement('span'); slot.textContent = 'Horario ' + item.colors[code];
+      const degree = document.createElement('span'); degree.textContent = adjacency.get(code).size + ' conflictos directos';
+      const note = document.createElement('span'); note.className = 'connection-note';
+      note.textContent = 'L\u00edneas rojas = conflictos directos';
+      detail.append(title,name,slot,degree,note);
+    }}
+    function selectGraphNode(node) {{
+      selectedNodeId = node.id;
+      showCourseDetail(node.id,data.algorithms[selectedAlgorithmIndex]);
+      graph3d.refresh();
+      const distance = 115;
+      const length = Math.hypot(node.x,node.y,node.z) || 1;
+      const ratio = 1 + distance / length;
+      graph3d.cameraPosition(
+        {{x:node.x * ratio,y:node.y * ratio,z:node.z * ratio}},
+        {{x:node.x,y:node.y,z:node.z}},
+        700
+      );
+    }}
+    function updateGraph(item) {{
+      clearGraphFocus();
+      graphData.nodes.forEach(node => {{ node.color = palette[item.colors[node.id]-1]; }});
+      graph3d.refresh();
+      legend.replaceChildren();
+      for(let color=1;color<=item.color_count;color += 1) {{
+        const row = document.createElement('div'); row.className = 'legend-item';
+        const dot = document.createElement('span'); dot.className = 'legend-color'; dot.style.backgroundColor = palette[color-1];
+        const label = document.createElement('span'); label.textContent = 'Horario ' + color;
+        row.append(dot,label); legend.appendChild(row);
+      }}
+    }}
+    document.getElementById('fit-graph').addEventListener('click',() => graph3d.zoomToFit(700,70));
+    document.getElementById('relayout-graph').addEventListener('click',() => {{
+      clearGraphFocus();
+      graphData.nodes.forEach(node => {{
+        delete node.x; delete node.y; delete node.z;
+        delete node.vx; delete node.vy; delete node.vz;
+      }});
+      graph3d.graphData(graphData).d3ReheatSimulation();
+    }});
+    const pauseButton = document.getElementById('pause-graph');
+    pauseButton.addEventListener('click',() => {{
+      graphPaused = !graphPaused;
+      if(graphPaused) {{
+        graph3d.pauseAnimation();
+        pauseButton.textContent = 'Reanudar movimiento';
+      }} else {{
+        graph3d.resumeAnimation();
+        graph3d.d3ReheatSimulation();
+        pauseButton.textContent = 'Pausar movimiento';
+      }}
+    }});
+    new ResizeObserver(() => {{
+      graph3d.width(graphHost.clientWidth).height(graphHost.clientHeight);
+    }}).observe(graphHost);
+    let firstFit = true;
+    graph3d.onEngineStop(() => {{
+      if(firstFit) {{ graph3d.zoomToFit(600,70); firstFit = false; }}
+    }});
     const maxColors = Math.max(...data.algorithms.map(item => item.color_count));
     const bars = document.getElementById('bars');
     data.algorithms.forEach(item => {{
@@ -204,10 +374,12 @@ def build_dashboard_html(graph, results):
     const schedule = document.getElementById('schedule');
     function selectAlgorithm(index) {{
       const item = data.algorithms[index];
+      selectedAlgorithmIndex = index;
       [...tabs.children].forEach((button, i) => button.setAttribute('aria-selected', i === index ? 'true' : 'false'));
       document.getElementById('algorithm-name').textContent = item.name;
       document.getElementById('algorithm-description').textContent = item.explanation;
       document.getElementById('operation-count').textContent = `${{item.operations}} operaciones`;
+      updateGraph(item);
       const groups = Array.from({{length:item.color_count}}, () => []);
       Object.entries(item.colors).forEach(([course, color]) => groups[color - 1].push(course));
       schedule.replaceChildren();
@@ -236,4 +408,6 @@ def write_dashboard(path, graph, results):
     output = Path(path)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(build_dashboard_html(graph, results), encoding="utf-8")
+    vendor = Path(__file__).resolve().parent / "vendor" / "3d-force-graph.min.js"
+    shutil.copy2(vendor, output.parent / "3d-force-graph.min.js")
     return output.resolve()

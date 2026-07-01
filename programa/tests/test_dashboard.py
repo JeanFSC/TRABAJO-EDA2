@@ -30,6 +30,24 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("Programación I", html)
         self.assertNotIn("El orden de los cursos cambia el horario completo.", html)
         self.assertNotIn("A01", html)
+        self.assertIn('id="graph"', html)
+        self.assertIn('id="graph-detail"', html)
+        self.assertIn('id="graph-legend"', html)
+        self.assertIn('id="fit-graph"', html)
+        self.assertIn('id="relayout-graph"', html)
+        self.assertIn('id="pause-graph"', html)
+        self.assertIn('src="3d-force-graph.min.js"', html)
+        self.assertIn("ForceGraph3D()", html)
+        self.assertIn("cameraPosition", html)
+        self.assertIn("pauseAnimation", html)
+        self.assertIn("resumeAnimation", html)
+        self.assertIn("'#d92d20'", html)
+        self.assertIn("? 3.2 : 0.35", html)
+        self.assertIn("? 4 : 0", html)
+        self.assertIn("L\u00edneas rojas = conflictos directos", html)
+        self.assertNotIn('src="cytoscape.min.js"', html)
+        self.assertIn(".schedule { grid-template-columns:1fr!important; }", html)
+        self.assertIn("@media(max-width:820px) { .schedule { grid-template-columns:1fr!important; }", html)
 
         match = re.search(
             r'<script id="dashboard-data" type="application/json">(.*?)</script>',
@@ -44,12 +62,21 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(set(data["algorithms"][0]["colors"]), set(self.graph.vertices()))
         self.assertEqual(data["labels"]["MAT101"], "Cálculo I")
 
+        self.assertEqual(len(data["edges"]), 90)
+        vertices = set(data["labels"])
+        self.assertTrue(
+            all(
+                edge["source"] in vertices and edge["target"] in vertices
+                for edge in data["edges"]
+            )
+        )
     def test_write_dashboard_creates_parent_directories(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "nested" / "dashboard.html"
             written = write_dashboard(output, self.graph, self.results)
             self.assertEqual(written, output.resolve())
             self.assertTrue(output.exists())
+            self.assertTrue((output.parent / "3d-force-graph.min.js").exists())
             self.assertIn("<!doctype html>", output.read_text(encoding="utf-8").lower())
 
 
